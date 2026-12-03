@@ -2,8 +2,15 @@
 set -euo pipefail
 
 image='system-images;android-37.0;google_apis;x86_64'
-sdkmanager --install 'emulator' "$image"
-echo no | avdmanager create avd --force --name dialer-api37 --package "$image"
+sdk_bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+if [[ ! -x "$sdk_bin/sdkmanager" ]]; then
+    sdkmanager_path="$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -n 1)"
+    [[ -n "$sdkmanager_path" ]]
+    sdk_bin="${sdkmanager_path%/*}"
+fi
+export PATH="$ANDROID_HOME/platform-tools:$PATH"
+"$sdk_bin/sdkmanager" --install 'emulator' "$image"
+echo no | "$sdk_bin/avdmanager" create avd --force --name dialer-api37 --package "$image"
 sudo chmod a+rw /dev/kvm
 
 emulator_log="$RUNNER_TEMP/emulator.log"
