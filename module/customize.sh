@@ -14,8 +14,10 @@ for pixelify in /data/adb/modules/Pixelify /data/adb/modules/PixelifyNext; do
 done
 
 support=com.google.android.dialer.support
+mount_point=/product
 partition="$MODPATH/system/product"
 if [ ! -d /product/etc/permissions ]; then
+    mount_point=/system
     partition="$MODPATH/system"
     mkdir -p "$partition/etc/permissions" "$partition/framework" ||
         abort "! Could not create the system overlay."
@@ -69,4 +71,19 @@ EOF
     fi
 fi
 
-set_perm_recursive "$MODPATH/system" 0 0 0755 0644
+system_context=u:object_r:system_file:s0
+set_perm_recursive "$MODPATH/system" 0 0 0755 0644 "$system_context"
+
+# Match the ROM's labels when it uses specific types for system overlay paths.
+for subtree in app framework etc etc/permissions; do
+    [ -d "$partition/$subtree" ] && [ -d "$mount_point/$subtree" ] || continue
+    label="$(/system/bin/ls -Zd "$mount_point/$subtree" 2>/dev/null)"
+    context=${label%%[[:space:]]*}
+    case "$context" in
+        u:object_r:unlabeled:s0) ;;
+        u:object_r:*:s0)
+            /system/bin/chcon -R "$context" "$partition/$subtree" ||
+                abort "! Could not apply the SELinux context for $mount_point/$subtree."
+            ;;
+    esac
+done
