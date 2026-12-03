@@ -154,6 +154,16 @@ class ModuleTest(unittest.TestCase):
         self.assertFalse((root / "framework").exists())
         self.assertTrue((root / "etc/permissions/google-dialer-module-feature.xml").exists())
 
+    def test_feature_overlay_survives_upgrade_with_stock_library(self):
+        relative = "etc/permissions/google-dialer-module-feature.xml"
+        for directory in (self.image, self.rom):
+            path = directory / "product" / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"active-feature-overlay")
+        self.env.update(LIB=LIBRARY, FEATURE="present")
+        self.assertIn("feature_xml=overlay", self.expect_success())
+        self.assertTrue((self.staged / "system/product" / relative).is_file())
+
     def test_metamodule_upgrade_preserves_overlay_ownership(self):
         for relative in (
             "priv-app/GoogleDialer/GoogleDialer.apk",

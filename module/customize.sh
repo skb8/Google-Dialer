@@ -66,7 +66,8 @@ if printf '%s\n' "$libraries" | tr -d '\r' | grep -Fxq "library:$support" &&
     rm -rf "$MODPATH/system/product"
     ui_print "- Keeping the ROM's registered Dialer support library."
     features="$(pm list features)" || abort "! Could not list Android system features."
-    if ! printf '%s\n' "$features" | tr -d '\r' | grep -Fxq 'feature:com.google.android.apps.dialer.SUPPORTED'; then
+    if from_previous_module etc/permissions/google-dialer-module-feature.xml ||
+        ! printf '%s\n' "$features" | tr -d '\r' | grep -Fxq 'feature:com.google.android.apps.dialer.SUPPORTED'; then
         feature_state=overlay
         mkdir -p "$partition/etc/permissions" || abort "! Could not create the feature overlay."
         printf '<permissions>\n    <feature name="com.google.android.apps.dialer.SUPPORTED" />\n</permissions>\n' \
@@ -75,6 +76,7 @@ if printf '%s\n' "$libraries" | tr -d '\r' | grep -Fxq "library:$support" &&
     fi
 else
     library_state=overlay
+    feature_state=bundled
     if [ "$mount_point" = /system ]; then
         mkdir -p "$partition/etc/permissions" "$partition/framework" ||
             abort "! Could not create the system overlay."
@@ -169,7 +171,8 @@ fi
 chmod 0600 "$MODPATH/layout.state" || abort "! Could not protect module state."
 
 if [ -d "$partition" ]; then
-    set_perm_recursive "$MODPATH/system" 0 0 0755 0644 u:object_r:system_file:s0
+    set_perm_recursive "$MODPATH/system" 0 0 0755 0644 u:object_r:system_file:s0 ||
+        abort "! Could not set the overlay file permissions."
     # Label only our staged files, using the corresponding live ROM directory.
     for subtree in . priv-app framework etc etc/permissions; do
         [ -d "$partition/$subtree" ] && [ -d "$mount_point/$subtree" ] || continue
