@@ -30,11 +30,13 @@ if [ ! -d /product/etc/permissions ]; then
 fi
 
 package=com.google.android.dialer
-app="$partition/app/GoogleDialer"
+app="$partition/priv-app/GoogleDialer"
 previous=/data/adb/modules/google_dialer
 if pm list packages -s --user 0 "$package" | tr -d '\r' | grep -Fxq "package:$package" &&
     [ ! -f "$previous/system/app/GoogleDialer/GoogleDialer.apk" ] &&
-    [ ! -f "$previous/system/product/app/GoogleDialer/GoogleDialer.apk" ]; then
+    [ ! -f "$previous/system/product/app/GoogleDialer/GoogleDialer.apk" ] &&
+    [ ! -f "$previous/system/priv-app/GoogleDialer/GoogleDialer.apk" ] &&
+    [ ! -f "$previous/system/product/priv-app/GoogleDialer/GoogleDialer.apk" ]; then
     ui_print "- Google Phone is already a system app."
 else
     paths="$(pm path --user 0 "$package" 2>/dev/null | tr -d '\r')"
@@ -42,6 +44,26 @@ else
         ui_print "- Installed the Google Phone framework."
         ui_print "- Reboot, then install Google Phone from Google Play."
     else
+        ui_print "- Verifying the Google Phone signing certificate."
+        verifier="$MODPATH/dialer-package.jar"
+        chmod 0444 "$verifier" || abort "! Could not prepare the package verifier."
+        package_info="$(CLASSPATH="$verifier" /system/bin/app_process /system/bin DialerPackage)" ||
+            abort "! Could not verify the installed Google Phone package."
+        verified_paths="$(printf '%s\n' "$package_info" | sed -n '/^package:\//p' | sort)"
+        [ "$(printf '%s\n' "$paths" | sort)" = "$verified_paths" ] ||
+            abort "! Google Phone APK paths changed; retry installation."
+        requested="$(printf '%s\n' "$package_info" |
+            sed -n 's/^permission:\([A-Za-z0-9_][A-Za-z0-9_.]*\)$/\1/p' | sort -u)"
+        [ -n "$requested" ] || abort "! Could not read Google Phone's requested permissions."
+        allowlist="$partition/etc/permissions/privapp-permissions-$package.xml"
+        {
+            printf '<permissions>\n    <privapp-permissions package="%s">\n' "$package"
+            for permission in $requested; do
+                printf '        <permission name="%s" />\n' "$permission"
+            done
+            printf '    </privapp-permissions>\n</permissions>\n'
+        } > "$allowlist" || abort "! Could not write the privileged-permission allowlist."
+
         ui_print "- Copying Google Phone and its APK splits."
         mkdir -p "$app" || abort "! Could not create the Google Phone directory."
         base_dir=
@@ -70,12 +92,13 @@ EOF
         fi
     fi
 fi
+rm -f "$MODPATH/dialer-package.jar"
 
 system_context=u:object_r:system_file:s0
 set_perm_recursive "$MODPATH/system" 0 0 0755 0644 "$system_context"
 
 # Match the ROM's labels when it uses specific types for system overlay paths.
-for subtree in app framework etc etc/permissions; do
+for subtree in priv-app framework etc etc/permissions; do
     [ -d "$partition/$subtree" ] && [ -d "$mount_point/$subtree" ] || continue
     label="$(/system/bin/ls -Zd "$mount_point/$subtree" 2>/dev/null)"
     context=${label%%[[:space:]]*}

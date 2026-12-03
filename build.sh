@@ -13,10 +13,20 @@ mkdir -p dist
 build_dir="$(mktemp -d "$PWD/dist/.build.XXXXXX")"
 trap 'rm -rf -- "$build_dir"' EXIT
 archive="$build_dir/Google-Dialer-$version.zip"
+sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+d8="${D8:-$sdk/build-tools/35.0.0/d8}"
+if [[ ! -x "$d8" ]]; then
+    printf '%s\n' 'Install Android SDK Build Tools 35.0.0 or set D8 to the d8 executable.' >&2
+    exit 1
+fi
+javac --release 8 -d "$build_dir" tools/DialerPackage.java
+"$d8" --min-api 28 --output "$build_dir/dialer-package.jar" "$build_dir/DialerPackage.class"
+unzip -tqq "$build_dir/dialer-package.jar"
 (
     cd module
     zip -qrX "$archive" META-INF module.prop customize.sh system LICENSE
 )
+zip -qjX "$archive" "$build_dir/dialer-package.jar"
 unzip -tqq "$archive"
 mv -f -- "$archive" dist/
 printf '%s\n' "dist/${archive##*/}"
