@@ -1,27 +1,60 @@
 # Google Dialer
 
-Модуль Magisk для приложения «Телефон от Google» (`com.google.android.dialer`). Устанавливает библиотеку поддержки и переносит уже установленные APK, включая split APK, в системный `priv-app`. APK приложения в ZIP не входит.
+Модуль для приложения «Телефон от Google» (`com.google.android.dialer`). Устанавливает библиотеку совместимости и переносит проверенные APK и split APK из установленного приложения в системный `priv-app`. Штатная звонилка и данные приложений сохраняются.
 
 ## Установка
 
-1. Скачайте `Google-Dialer-v*.zip` из раздела **Artifacts** последней успешной сборки в [GitHub Actions](https://github.com/skb8/Google-Dialer/actions/workflows/build.yml).
-2. Откройте **Magisk → Модули → Установить из хранилища**, выберите ZIP и перезагрузите устройство. Требуются Android 9+ и Magisk 20.4+. Если активен Pixelify или Pixelify Next, отключите его и перезагрузитесь перед установкой.
-3. Если приложения ещё нет, [установите его из Google Play](https://play.google.com/store/apps/details?id=com.google.android.dialer). Затем снова установите ZIP через Magisk и перезагрузитесь, чтобы применить привилегированные разрешения.
-4. Выберите «Телефон от Google» в настройках приложений по умолчанию.
+1. Скачайте `Google-Dialer-v*.zip` из **Artifacts** последней успешной сборки [GitHub Actions](https://github.com/skb8/Google-Dialer/actions/workflows/build.yml).
+2. Установите ZIP в менеджере Magisk, KernelSU, KernelSU Next или совместимого форка, затем перезагрузитесь. Требуются Android 9+ и Magisk 20.4+ либо KernelSU-совместимый менеджер с действующим монтированием системных модулей. Для KernelSU с модульной архитектурой нужен активный метамодуль монтирования, например `meta-overlayfs`. Форкам со встроенным Magic Mount или OverlayFS достаточно их штатного монтирования. [Документация KernelSU](https://kernelsu.org/guide/metamodule.html).
+3. Если Google Телефон отсутствовал, после перезагрузки установите его из [Google Play](https://play.google.com/store/apps/details?id=com.google.android.dialer), затем повторно установите ZIP и перезагрузитесь. Если пакет уже поставляется прошивкой как системный, модуль использует его в исходном виде.
+4. Выберите «Телефон от Google» как приложение для звонков по умолчанию. При активном Pixelify сначала отключите его и перезагрузитесь.
 
-## Разрешения и SELinux
+При установке проверяется отпечаток сертификата Google `google_dialer` через Package Manager для пользователя 0. Android учитывает подтверждённую историю ротации ключей. APK с другим сертификатом требует отдельной проверки и текущей версией отклоняется.
 
-- Файлы модуля в системном разделе принадлежат `root:root`. Режим каталогов — `0755`, файлов — `0644`.
-- Для `priv-app`, `framework`, `etc` и `etc/permissions` установщик использует SELinux-контексты соответствующих каталогов ROM. Базовый контекст — `u:object_r:system_file:s0`.
-- Перед переносом установщик проверяет сертификат `google_dialer` и сверяет пути APK. Если сертификат неизвестен, установка останавливается.
-- Установщик формирует `privapp-permissions-com.google.android.dialer.xml` из разрешений, запрошенных установленной версией. XML и APK размещаются на одном разделе. Android применяет список при загрузке и выдаёт разрешения в соответствии с их уровнем защиты. Разрешения роли звонилки Android назначает при выборе приложения по умолчанию.
+## Аудит Pixelify-Next
 
-Штатная звонилка остаётся доступной. Доступность функций Google зависит от версии приложения, устройства и региона.
+Сравнение с [`BasGame1/Pixelify-Next`, `DEV`, `beta/module`](https://github.com/BasGame1/Pixelify-Next/tree/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module).
 
-## Сборка
+| Что проверено | Что делает Google Dialer |
+| --- | --- |
+| [`install_dialer.sh`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/install_dialer.sh) | Копирует только проверенный основной APK, зарегистрированные split APK и извлечённые нативные библиотеки. В ZIP APK приложения отсутствуют. |
+| [`set_perm_app()`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/utils.sh#L652) | Оригинал перебирает все `uses-permission` и вызывает `pm grant`. Здесь учитывается `privileged` в метаданных прошивки. XML с разрешениями создаётся только для Google Телефона и лежит на том же разделе, что и APK. Обычные разрешения назначает Android. |
+| [`oos_fix()`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/utils.sh#L685) и [`check_rom_type()`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/utils.sh#L1405) | Oplus-обход оригинала переносит целые деревья `product` и `system_ext`, переразмещает оверлеи и меняет список скрываемых путей. Условия в `customize.sh` читают `ROMTYPE`, а `check_rom_type()` записывает `ROM_TYPE`. Для этого модуля наличие штатных `priv-app`, `framework` и `etc/permissions` определяет выбор `/product` или `/system`. Для современных OxygenOS, ColorOS и realme UI необходимость общего переноса не подтверждена. |
+| [`customize.sh`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/customize.sh) | Использует штатный установщик менеджера и каталог `system/`. Источники файлов в KernelSU учитывают раздельное размещение `product` и хранение в образе метамодуля. Владелец системных файлов — `root:root`, режим каталогов — `0755`, файлов — `0644`. Системные файлы наследуют SELinux-типы соответствующих каталогов ROM. |
+| [`service.sh`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/service.sh) | После загрузки выполняет только диагностику. Правку `files/photos/raw` для данных приложения не переносил. |
+| [JAR](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/system/framework/com.google.android.dialer.support.jar) и [XML](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/system/product/etc/permissions/com.google.android.dialer.support.xml) | JAR совпадает побайтно с оригиналом. В оригинале JAR лежит в `system/framework`, а XML указывает на `/product/framework`. Здесь путь XML соответствует фактическому положению JAR. Зарегистрированная библиотека ROM сохраняется. Объявляется `com.google.android.apps.dialer.SUPPORTED` для совместимости. |
 
-GitHub Actions собирает ZIP при пуше в `main`, в pull request и по ручному запуску. Для локальной сборки выполните `bash build.sh` с установленными JDK 17+, Android SDK Build Tools 35.0.0, `zip` и `unzip`. Укажите путь к SDK через `ANDROID_HOME` или путь к `d8` через `D8`. Архив появится в `dist/`.
+### Политика разрешений
 
-## Источник
+Из разрешений, запрошенных APK и объявленных прошивкой как привилегированные разрешения платформы, модуль может разрешить только три права из политики AOSP Dialer:
 
-Поиск и перенос установленных APK, библиотека поддержки, XML и загрузчик Magisk адаптированы из [BasGame1/Pixelify-Next](https://github.com/BasGame1/Pixelify-Next/tree/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module). Список разрешений формируется по принципу функции [`set_perm_app`](https://github.com/BasGame1/Pixelify-Next/blob/fcbe8c4db3543fa1ff6a34650e1ae7d4a1805214/beta/module/utils.sh#L652). [Apache License 2.0](module/LICENSE).
+- `CONTROL_INCALL_EXPERIENCE` — интеграция с InCallService.
+- `MODIFY_PHONE_STATE` — операции системной телефонии.
+- `READ_PRIVILEGED_PHONE_STATE` — доступ системной звонилки к состоянию телефонии.
+
+Для остальных запрошенных привилегированных разрешений Android и CarService XML содержит `deny-permission`. Это даёт Android явное решение при строгой проверке привилегированных приложений на загрузке. Итоговое состояние прав зависит также от подписи, роли звонилки и политики ROM. Модуль не обещает доступность записи звонков и Call Screen. [Политика AOSP Dialer](https://android.googlesource.com/platform/frameworks/base/+/7cccac236b3c/data/etc/com.android.dialer.xml) · [Android Privileged Permission Allowlist](https://source.android.com/docs/core/permissions/perms-allowlist).
+
+## Диагностика
+
+Через две минуты после запуска Android отчёт должен появиться в `/data/adb/modules/google_dialer/diagnostics.log`. Прочитать его можно командой:
+
+```sh
+adb shell su -c 'cat /data/adb/modules/google_dialer/diagnostics.log'
+```
+
+| Строки отчёта | Значение |
+| --- | --- |
+| `mounted=`, `overlay_missing=`, `overlay_different=` | Проверка файлов в живом разделе, включая их SELinux-контексты. Если менеджер хранит источник отдельно и он недоступен, отчёт помечает читаемый путь как непроверенный. |
+| `support_library_registered=`, `registered_jar=`, `dialer_supported_feature=` | Регистрация библиотеки в Package Manager, путь JAR, если Android вывел его, и наличие системного признака совместимости. |
+| `installed=`, `system=`, `privileged=`, `package:` | Фактический статус и активный путь APK. После обновления через Google Play текущий APK может быть в `/data/app` при сохранении системного статуса. |
+| `permission:allow:…:granted`, `permission:deny:…:not-granted`, `permission:rom:…` | Политика модуля и состояние разрешения, которое вернул Android. Права стороннего владельца зависят от прошивки. |
+
+Если файлов нет в живом разделе на KernelSU, проверьте, что выбранный бэкенд монтирует используемый раздел до сканирования пакетов Android.
+
+## Сборка и проверки
+
+`bash build.sh` собирает ZIP в `dist/`. Нужны JDK 17+, Android SDK Build Tools 37.0.0, `zip` и `unzip`. Укажите SDK через `ANDROID_HOME` или задайте путь к `d8` через `D8`.
+
+GitHub Actions запускает сценарии установщика и диагностики, собирает ZIP и запускает проверку Java через `app_process` на эмуляторе Android 17 (API 37). Эта проверка покрывает Binder Package Manager и Permission Manager. Системное монтирование и поведение модифицированных OEM-прошивок требуют проверки на устройстве с соответствующим менеджером.
+
+Исходный JAR и загрузчик Magisk распространяются по [Apache License 2.0](module/LICENSE).

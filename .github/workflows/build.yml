@@ -11,11 +11,14 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - name: Test installer and diagnostics
+        run: python3 tests/test_module.py -v
       - name: Build module ZIP
         id: module
         run: |
@@ -27,3 +30,7 @@ jobs:
           path: ${{ steps.module.outputs.path }}
           archive: false
           if-no-files-found: error
+      - name: Verify the package reader on Android 17
+        env:
+          MODULE_ZIP: ${{ steps.module.outputs.path }}
+        run: bash tests/android17.sh
