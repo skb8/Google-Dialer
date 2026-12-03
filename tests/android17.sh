@@ -9,21 +9,29 @@ if [[ ! -x "$sdk_bin/sdkmanager" ]]; then
     sdk_bin="${sdkmanager_path%/*}"
 fi
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/dialer-avds"
+mkdir -p "$ANDROID_AVD_HOME"
+avd_dir="$ANDROID_AVD_HOME/dialer-api37.avd"
 "$sdk_bin/sdkmanager" --install 'emulator' "$image"
-echo no | "$sdk_bin/avdmanager" create avd --force --name dialer-api37 --package "$image"
+echo no | "$sdk_bin/avdmanager" create avd --force --name dialer-api37 --package "$image" --path "$avd_dir"
+test -s "$avd_dir/config.ini"
+# The cmdline tools and emulator can otherwise resolve different AVD homes.
+printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-37\n' "$avd_dir" \
+    > "$ANDROID_AVD_HOME/dialer-api37.ini"
 sudo chmod a+rw /dev/kvm
 
 emulator_log="$RUNNER_TEMP/emulator.log"
+adb start-server
 "$ANDROID_HOME/emulator/emulator" -avd dialer-api37 -no-window -no-audio \
     -no-snapshot -no-boot-anim -gpu swiftshader_indirect > "$emulator_log" 2>&1 &
 emulator_pid=$!
 trap 'kill "$emulator_pid" 2>/dev/null || true' EXIT
-if ! timeout 240 adb wait-for-device; then
-    cat "$emulator_log"
-    exit 1
-fi
+boot_completed=
 for attempt in {1..120}; do
-    boot_completed="$(adb shell getprop sys.boot_completed | tr -d '\r')"
+    if ! kill -0 "$emulator_pid" 2>/dev/null; then
+        break
+    fi
+    boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" || true
     if [[ "$boot_completed" == 1 ]]; then
         break
     fi
