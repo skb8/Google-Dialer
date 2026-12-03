@@ -1,0 +1,5 @@
+<permissions>
+    <library name="com.google.android.dialer.support"
+        file="/product/framework/com.google.android.dialer.support.jar" />
+    <feature name="com.google.android.apps.dialer.SUPPORTED" />
+</permissions>

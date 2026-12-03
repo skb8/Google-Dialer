@@ -1,0 +1,6 @@
+id=google_dialer
+name=Google Dialer
+version=v1.0.0
+versionCode=1
+author=skb8
+description=Installs Google Phone support and makes an existing Google Phone installation a system app.
